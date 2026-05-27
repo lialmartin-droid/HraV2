@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Death Knight Empires</title>
+<style>
+body{margin:0;background:#0a0f1a;color:white;font-family:Arial,sans-serif}
+header{background:#111827;padding:12px;text-align:center;font-size:24px;font-weight:bold;border-bottom:2px solid #2563eb}
+.topbar{display:flex;justify-content:space-around;background:#0f172a;padding:10px;position:sticky;top:0;z-index:10}
+.resource{text-align:center;font-size:14px}
+.resource b{display:block;font-size:18px}
+#map{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;padding:10px}
+.region{border-radius:14px;padding:12px;min-height:120px;border:2px solid rgba(255,255,255,0.1)}
+.player{background:#1d4ed8}
+.enemy{background:#991b1b}
+.neutral{background:#374151}
+.ally{background:#166534}
+.region h3{margin-top:0;font-size:16px}
+button{width:100%;padding:10px;border:none;border-radius:10px;background:#2563eb;color:white;margin-top:8px;font-weight:bold}
+.panel{background:#111827;margin:10px;padding:12px;border-radius:14px}
+.log{max-height:220px;overflow-y:auto;font-size:13px}
+.log div{padding:4px 0;border-bottom:1px solid rgba(255,255,255,0.06)}
+</style>
+</head>
+<body>
+
+<header>Death Knight Empires</header>
+
+<div class="topbar">
+<div class="resource">🪙<b id="gold">0</b>Zlato</div>
+<div class="resource">🪵<b id="wood">0</b>Dřevo</div>
+<div class="resource">⚔️<b id="army">0</b>Armáda</div>
+<div class="resource">🌍<b id="lands">0</b>Území</div>
+</div>
+
+<div id="map"></div>
+
+<div class="panel">
+<h2>Diplomacie</h2>
+<div id="diplomacy"></div>
+</div>
+
+<div class="panel">
+<h2>Události světa</h2>
+<div class="log" id="log"></div>
+</div>
+
+<script>
+let game = {
+gold:300,
+wood:200,
+army:50,
+regions:[],
+factions:[],
+log:[]
+};
+
+const regionTemplates = [
+["Ledové pláně","gold"],
+["Temný les","wood"],
+["Morová pole","mixed"],
+["Zlatý důl","gold"],
+["Staré ruiny","mixed"],
+["Krvavé močály","wood"]
+];
+
+const factionNames = [
+"Elfské království",
+"Orkská horda",
+"Necromancerský kult",
+"Ledová aliance"
+];
+
+function createWorld(){
+for(let i=0;i<24;i++){
+let type = regionTemplates[Math.floor(Math.random()*regionTemplates.length)];
+
+game.regions.push({
+id:i,
+name:type[0],
+resource:type[1],
+owner:"neutral",
+power:Math.floor(Math.random()*80)+20
+});
+}
+
+game.regions[0].owner="player";
+
+for(let i=1;i<5;i++){
+game.regions[i].owner="enemy"+i;
+}
+
+factionNames.forEach((name,index)=>{
+game.factions.push({
+id:"enemy"+(index+1),
+name:name,
+relation:0,
+alliance:false,
+alive:true,
+army:Math.floor(Math.random()*120)+80
+});
+});
+}
+
+function render(){
+document.getElementById("gold").innerText=Math.floor(game.gold);
+document.getElementById("wood").innerText=Math.floor(game.wood);
+document.getElementById("army").innerText=game.army;
+document.getElementById("lands").innerText=game.regions.filter(r=>r.owner==="player").length;
+
+renderMap();
+renderDiplomacy();
+renderLog();
+}
+
+function renderMap(){
+const map=document.getElementById("map");
+map.innerHTML="";
+
+game.regions.forEach(region=>{
+const div=document.createElement("div");
+
+let cls="neutral";
+
+if(region.owner==="player") cls="player";
+else if(region.owner.includes("enemy")) cls="enemy";
+
+const faction=game.factions.find(f=>f.id===region.owner);
+
+if(faction && faction.alliance) cls="ally";
+
+div.className="region "+cls;
+
+div.innerHTML=`
+<h3>${region.name}</h3>
+<div>🛡️ Síla: ${region.power}</div>
+<div>📦 Typ: ${region.resource}</div>
+<div>👑 Vlastník:
+${region.owner==="player" ? "Gariel" : faction ? faction.name : "Neutrální"}
+</div>
+`;
+
+if(region.owner!=="player"){
+const btn=document.createElement("button");
+btn.innerText="Zaútočit";
+btn.onclick=()=>attackRegion(region.id);
+div.appendChild(btn);
+}
+
+map.appendChild(div);
+});
+}
+
+function attackRegion(id){
+const region=game.regions[id];
+
+if(game.army>=region.power){
+
+game.army-=Math.floor(region.power*0.25);
+
+if(region.owner.includes("enemy")){
+const faction=game.factions.find(f=>f.id===region.owner);
+
+if(faction){
+faction.relation-=35;
+}
+}
+
+region.owner="player";
+
+game.gold+=100;
+game.wood+=50;
+
+log("Dobyl jsi území: "+region.name);
+
+}else{
+game.army-=15;
+log("Prohrál jsi bitvu o "+region.name);
+}
+
+render();
+}
+
+function renderDiplomacy(){
+const dip=document.getElementById("diplomacy");
+dip.innerHTML="";
+
+game.factions.forEach(faction=>{
+
+const div=document.createElement("div");
+div.className="panel";
+
+let relationText="Neutrální";
+
+if(faction.relation>=50) relationText="Přátelské";
+if(faction.relation<=-50) relationText="Nepřátelské";
+
+div.innerHTML=`
+<h3>${faction.name}</h3>
+<div>Vztah: ${faction.relation} (${relationText})</div>
+<div>⚔️ Armáda: ${faction.army}</div>
+`;
+
+if(!faction.alliance){
+const allyBtn=document.createElement("button");
+allyBtn.innerText="Navrhnout alianci";
+
+allyBtn.onclick=()=>{
+if(faction.relation>=20){
+faction.alliance=true;
+log("Vznikla aliance s "+faction.name);
+}else{
+log(faction.name+" odmítli alianci.");
+}
+render();
+};
+
+div.appendChild(allyBtn);
+}else{
+const txt=document.createElement("div");
+txt.innerText="Aktivní aliance";
+div.appendChild(txt);
+}
+
+dip.appendChild(div);
+});
+}
+
+function log(text){
+game.log.unshift(text);
+if(game.log.length>40) game.log.pop();
+}
+
+function renderLog(){
+const logDiv=document.getElementById("log");
+logDiv.innerHTML="";
+
+game.log.forEach(l=>{
+const div=document.createElement("div");
+div.innerText=l;
+logDiv.appendChild(div);
+});
+}
+
+function aiTurn(){
+
+game.regions.forEach(region=>{
+
+if(region.owner==="player"){
+
+if(region.resource==="gold") game.gold+=3;
+if(region.resource==="wood") game.wood+=3;
+
+if(region.resource==="mixed"){
+game.gold+=2;
+game.wood+=2;
+}
+}
+});
+
+game.factions.forEach(faction=>{
+
+if(!faction.alive) return;
+
+faction.army+=Math.floor(Math.random()*8);
+
+if(Math.random()<0.12 && !faction.alliance){
+
+const playerRegions=game.regions.filter(r=>r.owner==="player");
+
+if(playerRegions.length>1){
+
+const target=playerRegions[Math.floor(Math.random()*playerRegions.length)];
+
+if(faction.army>target.power){
+
+target.owner=faction.id;
+
+game.army-=20;
+
+log(faction.name+" dobyli tvoje území: "+target.name);
+
+}else{
+
+faction.army-=20;
+
+log("Odrazil jsi útok od "+faction.name);
+}
+}
+}
+
+if(Math.random()<0.08){
+faction.relation+=Math.floor(Math.random()*11)-5;
+}
+});
+
+render();
+}
+
+createWorld();
+render();
+
+setInterval(aiTurn,5000);
+</script>
+
+</body>
+</html>
